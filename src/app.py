@@ -11,9 +11,12 @@ Step 1 (Dec 7): price chart with 1M to 1Y buttons, a read link on every headline
 SEC filing behind every report answer.
 Decision 39 (Dec 7): two views. "Buy, sell or hold" runs the agents (no question). "Ask the reports" is its own
 RAG pipeline (report_agent.answer): direct answer, every sentence fact checked, with links to the filings.
+Decisions 41 and 42 (Dec 7): a third view, "For you" (the advisor): the visitor's position, the evidence read for
+their horizon, and what fits their goal by a fixed rule table (src/advisor.py).
 """
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from datetime import time as dtime
 from pathlib import Path
@@ -26,7 +29,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from src import graph, llm_guard
+from src import advisor, graph, llm_guard
 from src.agents import market_agent, report_agent
 
 st.set_page_config(page_title="NEXIS", layout="wide", initial_sidebar_state="collapsed")
@@ -157,6 +160,183 @@ def qa_block(res):
                  "Answers come only from the company's 10-K and 10-Q reports, and every sentence is checked "
                  "against the passage it cites.</span>")
     return "\n\n".join(lines)
+
+
+# ---------- the For you view (advisor) ----------
+BIG_QUESTIONS = ["How did total net sales and net income change in the latest fiscal year?",
+                 "What are the main risks to the business this year?"]
+ARROW = {"up": "⬆️", "down": "⬇️", "flat": "➖", None: "❔"}
+LEAN_WORDS = {"positive": "mostly positive", "mixed": "mixed", "negative": "mostly negative"}
+
+
+def money(x):
+    return f"\\${x:,.2f}"
+
+
+def bn(x):
+    return f"\\${x / 1e9:,.1f} bn"
+
+
+def advisor_name(ticker):
+    return next((k.split(" (")[0] for k, v in COMPANIES.items() if v == ticker), ticker)
+
+
+def run_advisor(ticker, horizon, owns, paid, since, goal, target, limit, first):
+    """Signal, position and (long horizon) the bigger picture, run at the same time. Returns one dict."""
+    now = pd.Timestamp.now(tz=ET)
+    as_of = now.strftime("%Y-%m-%d %H:%M")
+    long_view = horizon == "Months or years"
+    before, t0 = llm_guard.total_spend(), time.perf_counter()
+    res = {"horizon": horizon, "owns": owns, "goal": goal, "long": long_view, "error": None, "qa": [],
+           "company": advisor_name(ticker)}
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        sig = ex.submit(graph.run, as_of, None, ticker, True, False)       # explain=False: the rule only
+        qas = [ex.submit(report_agent.answer, q, now.tz_localize(None), ticker) for q in BIG_QUESTIONS] if long_view else []
+        res["position"] = advisor.position(ticker, paid, since, as_of) if owns else None
+        res["history"] = advisor.return_range(ticker, as_of, 252 if long_view else 21)
+        res["picture"] = advisor.bigger_picture(ticker, as_of) if long_view else None
+        try:
+            state = sig.result()
+            res["action"], res["state"] = state["decision"].action, state
+        except Exception as e:
+            res["action"], res["state"], res["error"] = "HOLD", None, f"{type(e).__name__}: {e}"
+        res["signal_s"] = round(time.perf_counter() - t0, 1)
+        res["qa"] = [f.result() for f in qas]
+    res["total_s"] = round(time.perf_counter() - t0, 1)
+    res["lean"] = res["picture"]["lean"] if long_view else advisor.signal_lean(res["action"])
+    gain = res["position"]["gain_pct"] if owns else None
+    res["fits"] = advisor.fits(goal, res["lean"], owns, gain, target, limit, first == "Yes")
+    res["target"], res["limit"] = target, limit
+    out = res["state"]["outputs"] if res["state"] is not None else {}
+    m, n = out.get("market"), out.get("news")
+    res["snapshot"] = (advisor.snapshot(ticker, as_of, m.data if m is not None and not m.error else None,
+                                        n.data if n is not None and not n.error else None)
+                       if (not owns or not long_view) else None)
+    res["cost"] = llm_guard.total_spend() - before
+    return res
+
+
+def position_md(p):
+    up = "up" if p["gain_pct"] >= 0 else "down"
+    y = p["years"]
+    span = f"{y:.1f} years" if y >= 1 else f"{y * 12:.0f} months" if y * 12 >= 1 else f"{y * 365.25:.0f} days"
+    per_year = (f" ({p['per_year_pct']:.1f}% a year)" if p["per_year_pct"] is not None
+                else " (held under a year, so no per year figure)")
+    return (f"**Your position.** Latest price {money(p['price'])} ({nice_day(p['date'])}). You paid {money(p['paid'])} "
+            f"on {pd.Timestamp(p['since']):%b %d, %Y}: **{up} {abs(p['gain_pct']):.1f}%** in {span}{per_year}.  \n"
+            f"Over the same time a safe bond (about {advisor.BENCHMARKS['safe_bond']:.0%} a year) would have paid about "
+            f"{p['bond_same_time_pct']:.1f}%, and the market average (about {advisor.BENCHMARKS['market_avg']:.0%} a year) "
+            f"about {p['market_same_time_pct']:.1f}%.  \n"
+            f"The price is {p['below_high_pct']:.1f}% below its past year high of {money(p['year_high'])} "
+            f"({nice_day(p['year_high_date'])}).")
+
+
+def snapshot_md(s):
+    def pct(x, what):
+        return f"{'up' if x >= 0 else 'down'} {abs(x):.1f}% over {what}" if x is not None else f"no data for {what}"
+
+    lines = [f"**Today's snapshot.** Last close {money(s['close'])} ({nice_day(s['date'])}): "
+             f"{pct(s['chg_5d_pct'], 'the last 5 trading days')}, {pct(s['chg_1m_pct'], 'the last month')}, "
+             f"{s['below_high_pct']:.1f}% below the past year high."]
+    parts = []
+    if s["news_3d"]:
+        parts.append(f"{s['news_3d']['mean']:+.3f} over the last 3 trading days ({s['news_3d']['n']} articles)")
+    if s["news_30d"]:
+        parts.append(f"{s['news_30d']['mean']:+.3f} over the last 30 days ({s['news_30d']['n']} articles)")
+    if parts:
+        lines.append(f"News mood: {', '.join(parts)}; between -{advisor.NEUTRAL} and +{advisor.NEUTRAL} counts as neutral.")
+    r = s["range"]
+    if r:
+        jumpy = " The day ahead looks unusually jumpy." if r["high_risk"] else ""
+        lines.append(f"{nice_day(r['day'])}: a normal day's range is about {money(r['low'])} to {money(r['high'])} "
+                     f"(about {r['pct']:.1f}% from high to low; in our tests this estimate was off by about a third "
+                     f"on a typical day).{jumpy}")
+        lines.append(f"**A price to watch:** if you'd rather pay less, a limit order near {money(r['low'])} (the lower "
+                     f"end of that range) fills only if the price dips that far, and it may not.")
+    lines.append("NEXIS can't tell whether the price will rise or fall next week: in our tests the direction model "
+                 "was right about as often as a coin flip.")
+    return "  \n".join(lines)
+
+
+def history_md(h, company):
+    if not h:
+        return ""
+    span = "1 year" if h["days"] >= 252 else "1 month"
+    return (f"**What history shows (not a forecast).** Since {h['since']}, holding {company} for {span}, starting on any "
+            f"day, changed the price by between {h['worst_pct']:+.1f}% and {h['best_pct']:+.1f}%, with a middle value of "
+            f"{h['median_pct']:+.1f}%. It was up in {h['share_up_pct']}% of those periods.  \n"
+            f"{SMALL}Price change only, dividends not included. The periods overlap, and the past does not promise the "
+            f"future.</span>")
+
+
+def evidence_md(res, ticker):
+    action = res["action"]
+    if not res["long"]:
+        line = f"**The evidence for days or weeks: the next day signal is {action}** ({res['lean']})."
+        if res["state"] is not None:
+            line += "  \n" + md(plain_reasons(res["state"]["decision"], res["state"]["outputs"])[0])
+        return line + "  \nSee *Buy, sell or hold* for every check behind it."
+    links = report_agent.filing_links(ticker)
+    out = [f"**The evidence for months or years: {LEAN_WORDS[res['lean']]}** "
+           f"(at least 2 of these 3 must point the same way, with none against)."]
+    for c in res["picture"]["checks"]:
+        if c["direction"] is None:
+            out.append(f"* {ARROW[None]} {c['name']}: {c['text']}")
+        elif c["name"] == "News mood":
+            out.append(f"* {ARROW[c['direction']]} News mood, last 30 days: {c['mean']:+.3f} on a -1 to +1 scale across "
+                       f"{c['n']} articles ({c['from']} to {c['to']}); beyond ±{advisor.NEUTRAL} counts.")
+        else:
+            url = links.get((c["form"], c["filed"]))
+            link = f" [read the 10-K]({url})" if url else ""
+            out.append(f"* {ARROW[c['direction']]} {c['name']}: {c['direction']} {abs(c['change_pct']):.1f}% in fiscal "
+                       f"{c['fiscal_year']} vs the year before ({bn(c['latest'])} vs {bn(c['previous'])}, 10-K filed "
+                       f"{c['filed']}).{link}")
+    out.append(f"\nFor a trade tomorrow, NEXIS says **{action}**. Your months or years plan uses the three checks "
+               f"above instead.")
+    return "\n".join(out)
+
+
+def fits_html(res):
+    main, rest = res["fits"][0], res["fits"][1:]
+    more = "".join(f"<div style='font-size:0.95rem;color:#000E54;margin-top:4px'>{md(t)}</div>" for _, t in rest)
+    return (f"<div style='border:1px solid #DDE2F0;border-left:10px solid {ORANGE};padding:12px 20px;"
+            f"background:#FFFFFF;color:#000E54;border-radius:6px'>"
+            f"<div style='font-size:0.95rem;color:#4A5480'>What fits your goal ({md(res['goal'].lower())}, "
+            f"{res['horizon'].lower()})</div>"
+            f"<div style='font-size:1.5rem;font-weight:700;color:#000E54;line-height:1.3'>{md(main[1])}</div>{more}"
+            f"<div style='font-size:0.75rem;color:#4A5480;margin-top:6px'>Rule {main[0]} of a fixed table written "
+            f"before any test.</div>"
+            f"<div style='font-size:0.8rem;color:#4A5480;margin-top:8px'>{advisor.HONEST}</div></div>")
+
+
+def show_advisor(res, ticker):
+    if res["error"]:
+        st.warning("The next day signal could not be computed, so it counts as HOLD.")
+    st.markdown(fits_html(res), unsafe_allow_html=True)
+    if res["position"]:
+        with st.container(border=True):
+            st.markdown(position_md(res["position"]))
+    if res.get("snapshot"):
+        with st.container(border=True):
+            st.markdown(snapshot_md(res["snapshot"]))
+    if res.get("history"):
+        with st.container(border=True):
+            st.markdown(history_md(res["history"], res["company"]), unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown(evidence_md(res, ticker))
+    if res["long"]:
+        with st.expander("What the reports say about sales, profit and risks (fact checked)"):
+            for r in res["qa"]:
+                st.markdown(qa_block(r), unsafe_allow_html=True)
+        heads = res["picture"]["headlines"]
+        if heads:
+            with st.expander("The strongest news of the last 30 days"):
+                st.markdown("\n".join(f"* {md(h['headline'])} {SMALL}{md(h['source'])}, {h['published_et']}, "
+                                       f"{h['label']}</span>" + (f" [read]({h['url']})" if h.get("url") else "")
+                                       for h in heads), unsafe_allow_html=True)
+    extra = f"; the bigger picture added {max(res['total_s'] - res['signal_s'], 0):.1f} s" if res["long"] else ""
+    st.caption(f"Signal ready in {res['signal_s']} s, everything in {res['total_s']} s{extra}. "
+               f"OpenAI cost \\${res['cost']:.4f}. Nothing you enter is saved.")
 
 
 # ---------- the answer card ----------
@@ -341,11 +521,52 @@ with st.sidebar:
 
 top_left, top_right = st.columns([1, 3])
 company = top_left.selectbox("Company", list(COMPANIES))
-view = top_right.segmented_control("View", ["Buy, sell or hold", "Ask the reports"], default="Buy, sell or hold",
+view = top_right.segmented_control("View", ["Buy, sell or hold", "For you", "Ask the reports"], default="Buy, sell or hold",
                                    key="view") or "Buy, sell or hold"   # a control, not tabs, so it survives reruns
 ticker = COMPANIES[company]
 
-if view == "Ask the reports":
+if view == "For you":
+    name = company.split(" (")[0]
+    st.markdown("**Tell NEXIS about you.** NEXIS reads the same evidence against your own goal and rules.")
+    c1, c2, c3 = st.columns(3)
+    invested = c1.radio("Have you invested in stocks before?", ["Yes", "No"], horizontal=True, key="fy_before")
+    first = "Yes" if invested == "No" else "No"       # first time investor = never invested before
+    horizon = c2.radio("How long do you plan to hold?", ["Days or weeks", "Months or years"], horizontal=True, key="fy_h")
+    if first == "Yes":                     # a first time investor owns nothing yet: skip the ownership questions
+        owns = False
+        c3.caption("First time investor: NEXIS skips the questions about shares you already own.")
+    else:
+        owns = c3.radio(f"Do you own {name} shares now?", ["No", "Yes"], horizontal=True, key="fy_own") == "Yes"
+    paid = since = None
+    target, limit = advisor.DEFAULT_TARGET, advisor.DEFAULT_LIMIT
+    if owns:
+        a, b, c = st.columns(3)
+        paid = a.number_input("Price you paid per share (USD)", min_value=0.01, value=250.0, step=1.0, key="fy_paid")
+        since = b.date_input("Bought on", value=date(2025, 1, 2), max_value=date.today(), key="fy_since")
+        goal = c.selectbox("Your goal", advisor.GOALS_OWN, key="fy_goal")
+        d, e = st.columns(2)
+        target = d.number_input("Your profit target (%)", min_value=1.0, max_value=1000.0, value=advisor.DEFAULT_TARGET,
+                                step=1.0, key="fy_target")
+        limit = e.number_input("Your loss limit (%)", min_value=1.0, max_value=100.0, value=advisor.DEFAULT_LIMIT,
+                               step=1.0, key="fy_limit")
+    else:
+        goal = st.radio("Your goal", advisor.GOALS_NEW, horizontal=True, key="fy_goal_new")
+    inputs = (ticker, first, horizon, owns, paid, str(since), goal, target, limit)
+    if st.button("Show what fits me", type="primary"):
+        with st.spinner("Reading prices, news and reports for your situation..."):
+            res = run_advisor(ticker, horizon, owns, paid, since, goal, target, limit, first)
+            res["inputs"] = inputs
+            st.session_state["fy_last"] = res
+    last = st.session_state.get("fy_last")
+    if last is not None and last.get("inputs") != inputs:   # never show advice for answers the visitor has changed
+        st.info("Your answers changed. Press Show what fits me to update the advice.")
+    elif last is not None:
+        show_advisor(last, ticker)
+    else:
+        st.info("Fill in your situation and press Show what fits me.")
+    with st.container(border=True):
+        price_chart(ticker, company)
+elif view == "Ask the reports":
     with st.form("qa"):
         q = st.text_input("Your question about the company's annual and quarterly reports",
                           placeholder="What did they launch this year?")
