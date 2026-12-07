@@ -194,7 +194,7 @@ def build_report(state):
             seen.add(p["chunk_id"])
             label = f"{p['form']} FY{p['fiscal_year']}" + (f" Q{p['quarter']}" if p["quarter"] else "") + f", {p['section']}"
             sources.append(Source(source_id=f"report:{p['chunk_id']}", agent="report", title=label,
-                                  date=p["filing_date"], text=p["text"][:SOURCE_CHARS]))
+                                  date=p["filing_date"], text=p["text"][:SOURCE_CHARS], url=p.get("url")))
     task = state.get("question") or "State Apple's latest total net sales and its main business risks."
     claims = _write_claims("R", "report", task, sources) if sources else []
     data = {"searches": [{k: s[k] for k in ("question", "route", "filters")} for s in searches]}

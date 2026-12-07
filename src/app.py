@@ -4,9 +4,13 @@ Start it from the project folder in PowerShell:
     .venv\\Scripts\\activate
     streamlit run src/app.py
 
-Pick a moment (date and time, Eastern) and optionally ask a question about Apple's reports.
+Pick a company. Buy, sell or hold gives the signal; Ask the reports answers questions from the 10-K and 10-Q.
 The three agents run at the same time, the critic checks each agent's claims, a fixed rule decides,
 and the explanation is written last. Every step appears on screen as soon as it finishes.
+Step 1 (Dec 7): price chart with 1M to 1Y buttons, a read link on every headline, a link to the
+SEC filing behind every report answer.
+Decision 39 (Dec 7): two views. "Buy, sell or hold" runs the agents (no question). "Ask the reports" is its own
+RAG pipeline (report_agent.answer): direct answer, every sentence fact checked, with links to the filings.
 """
 import sys
 import time
@@ -18,10 +22,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
 from src import graph, llm_guard
+from src.agents import market_agent, report_agent
 
 st.set_page_config(page_title="NEXIS", layout="wide", initial_sidebar_state="collapsed")
 # Syracuse colors on the main button even if the browser kept an old theme choice
@@ -38,6 +44,7 @@ TITLES = {"market": "Market agent", "news": "News agent", "report": "Report agen
 SHORT = {"market": "Prices", "news": "News", "report": "Reports"}
 COMPANIES = {"Apple (AAPL)": "AAPL"}                      # grows when the 10 companies are added
 ET = "US/Eastern"
+PERIODS = {"1M": 1, "2M": 2, "3M": 3, "6M": 6, "1Y": 12}  # chart buttons, in calendar months
 HONEST = ("Not financial advice. In our tests the price model was right about as often as a coin flip, "
           "so NEXIS says HOLD unless every piece of evidence agrees.")
 
@@ -59,6 +66,52 @@ def nice_day(iso):
     return f"{ts:%A}, {ts:%b} {ts.day}"
 
 
+def price_window(closes, label):
+    """Closes from the last stored day back the chosen number of months (for the chart)."""
+    end = closes["date"].max()
+    return closes[closes["date"] >= end - pd.DateOffset(months=PERIODS[label])].reset_index(drop=True)
+
+
+def change_text(win, label):
+    """'Up 4.2% over 3 months' from the first and last close in the window."""
+    pct = (win["close"].iloc[-1] / win["close"].iloc[0] - 1) * 100
+    months = PERIODS[label]
+    span = "1 year" if months == 12 else f"{months} month" + ("s" if months > 1 else "")
+    return f"{'Up' if pct >= 0 else 'Down'} {abs(pct):.1f}% over {span}"
+
+
+def price_chart(ticker, company):
+    """Share price line with period buttons. Orange line so it shows in light and dark mode."""
+    d = market_agent.load()[ticker][["date", "close"]].dropna()
+    pick = st.segmented_control("Period", list(PERIODS), default="3M", key="period",
+                                label_visibility="collapsed") or "3M"   # clicking the chosen button again clears it
+    win = price_window(d, pick)
+    last = win.iloc[-1]
+    st.markdown(f"**{company.split(' (')[0]} share price** · {change_text(win, pick)} · "
+                f"last close \\${last['close']:.2f} on {nice_day(last['date'])}")
+    chart = (alt.Chart(win).mark_line(color=ORANGE, strokeWidth=2.5)
+             .encode(x=alt.X("date:T", title=None, axis=alt.Axis(format="%b %d")),
+                     y=alt.Y("close:Q", title="Price (USD)", scale=alt.Scale(zero=False)),
+                     tooltip=[alt.Tooltip("date:T", title="Day", format="%a %b %d, %Y"),
+                              alt.Tooltip("close:Q", title="Close (USD)", format=".2f")])
+             .properties(height=260))
+    st.altair_chart(chart)
+
+
+def headlines_block(state, n=3):
+    """The newest headlines behind the news score, each with a link to read it."""
+    news = state["outputs"]["news"]
+    arts = [] if news.error else news.data.get("articles", [])[:n]
+    if not arts:
+        return ""
+    lines = []
+    for a in arts:
+        link = f" [read]({a['url']})" if a.get("url") else ""
+        lines.append(f"* {md(a['headline'])}  \n  <span style='font-size:0.8rem;opacity:0.7'>"
+                     f"{md(a['source'])}, {a['published_et']} ET</span>{link}")
+    return "**Latest news NEXIS read:**\n\n" + "\n".join(lines)
+
+
 def latest_finished_session(now):
     """Last NYSE trading day whose 4 pm close is before now (weekends and holidays skipped)."""
     try:
@@ -69,6 +122,41 @@ def latest_finished_session(now):
         days = list(pd.bdate_range(now.date() - pd.Timedelta(days=10), now.date()))
     done = [d for d in days if (d + pd.Timedelta(hours=16)).tz_localize(ET) <= now]
     return done[-1] if done else None
+
+
+# ---------- the Ask the reports view ----------
+SMALL = "<span style='font-size:0.8rem;opacity:0.7'>"
+EXAMPLES = ["What were total net sales in 2026?", "What are the main risks to the business?",
+            "What did they launch this year?"]
+
+
+def qa_block(res):
+    """One answer from report_agent.answer: fixed note, checked sentences with their filings, what was removed."""
+    err = res.get("error") or ""
+    if err and not res["sentences"]:
+        if "offline" in err.lower():
+            body = "Offline mode: this question was not asked before, so there is no stored answer."
+        elif "SpendLimit" in err:
+            body = "The OpenAI spending cap is reached, so new questions can't be answered."
+        else:
+            body = "NEXIS could not answer right now. Please try again."
+        return f"**Q: {md(res['question'])}**\n\n{body}"
+    lines = [f"**Q: {md(res['question'])}**"]
+    if res["note"]:
+        lines.append(md(res["note"]))
+    for x in res["sentences"]:
+        where = ", ".join(dict.fromkeys(f"{s['title'].split(',')[0]} filed {s['date']}" for s in x["sources"]))
+        links = " · ".join(dict.fromkeys(f"[read the {s['title'].split()[0]}]({s['url']})" for s in x["sources"] if s["url"]))
+        lines.append(f"* {md(x['text'])}  \n  {SMALL}✅ checked against {md(where)}</span> {links}")
+    n = res["removed"]
+    if n:
+        lines.append(f"{SMALL}{n} sentence{'s' if n > 1 else ''} removed because {'they' if n > 1 else 'it'} "
+                     f"failed the fact check.</span>")
+    fy = res["filters"].get("fiscal_year")
+    lines.append(f"{SMALL}Searched {'fiscal ' + str(fy) if fy else 'all stored'} reports in {res['seconds']} s. "
+                 "Answers come only from the company's 10-K and 10-Q reports, and every sentence is checked "
+                 "against the passage it cites.</span>")
+    return "\n\n".join(lines)
 
 
 # ---------- the answer card ----------
@@ -129,8 +217,11 @@ def answer_block(state, question, company):
     lines = []
     for c in rep.claims:
         if c.claim_id in ok:
-            where = ", ".join(f"{src[s].title.split(',')[0]} filed {src[s].date}" for s in c.source_ids if s in src)
-            lines.append(f"* {md(c.text)}  \n  <span style='font-size:0.8rem;opacity:0.7'>✅ checked against {md(where)}</span>")
+            refs = [src[s] for s in c.source_ids if s in src]
+            where = ", ".join(dict.fromkeys(f"{r.title.split(',')[0]} filed {r.date}" for r in refs))
+            links = " · ".join(dict.fromkeys(f"[read the {r.title.split()[0]}]({r.url})" for r in refs if r.url))
+            lines.append(f"* {md(c.text)}  \n  <span style='font-size:0.8rem;opacity:0.7'>✅ checked against "
+                         f"{md(where)}</span> {links}")
     if rep.error:
         body = "The company reports could not be searched right now."
     elif lines:
@@ -174,10 +265,12 @@ def details(state, cost):
             for c in state["outputs"][name].claims:
                 v = verdict.get(c.claim_id)
                 src = "; ".join(f"{sources[s].title} ({sources[s].date})" if s in sources else f"{s} (missing)" for s in c.source_ids)
+                url = next((sources[s].url for s in c.source_ids if s in sources and sources[s].url), None)
                 rows.append({"check": "OK" if v and v.supported else "NO", "id": c.claim_id, "claim": c.text,
-                             "critic says": v.reason if v else "no verdict", "source": src})
+                             "critic says": v.reason if v else "no verdict", "source": src, "link": url})
         if rows:
-            st.dataframe(pd.DataFrame(rows), hide_index=True)
+            st.dataframe(pd.DataFrame(rows), hide_index=True,
+                         column_config={"link": st.column_config.LinkColumn("link", display_text="read")})
         if crit.error:
             st.warning(f"Critic problem: {crit.error}")
         st.markdown("**What the critic read** (only these texts, never the internet):")
@@ -189,8 +282,9 @@ def details(state, cost):
         news = state["outputs"]["news"]
         if not news.error and news.data.get("articles"):
             st.markdown("**Newest headlines behind the news score:**")
-            arts = pd.DataFrame(news.data["articles"][:12])[["published_et", "source", "headline", "label", "sentiment"]]
-            st.dataframe(arts, hide_index=True)
+            arts = pd.DataFrame(news.data["articles"][:12])[["published_et", "source", "headline", "label", "sentiment", "url"]]
+            st.dataframe(arts, hide_index=True,
+                         column_config={"url": st.column_config.LinkColumn("link", display_text="read")})
 
     with st.expander("Speed and cost"):
         t = state["timings"]
@@ -224,6 +318,7 @@ def show_final(state, cost, slots, question, company, now):
     slots["progress"].markdown(progress_line({n: "✅" for n in graph.AGENTS}))
     slots["explanation"].markdown(md(dec.explanation))
     slots["answer"].markdown(answer_block(state, question, company), unsafe_allow_html=True)
+    slots["news"].markdown(headlines_block(state), unsafe_allow_html=True)
     notes(state, now)
     details(state, cost)
 
@@ -232,74 +327,95 @@ def show_final(state, cost, slots, question, company, now):
 warm = boot()
 st.markdown(f"<div style='background:{NAVY};padding:14px 22px;border-radius:8px;border-bottom:5px solid {ORANGE}'>"
             f"<span style='color:white;font-size:2rem;font-weight:800;letter-spacing:1px'>NEXIS</span>"
-            f"<span style='color:#FFD3B0;font-size:1rem;margin-left:14px'>Should I buy, sell or hold this stock on the next "
-            f"trading day?</span></div>", unsafe_allow_html=True)
+            f"<span style='color:#FFD3B0;font-size:1rem;margin-left:14px'>Buy, sell or hold for the next trading day, "
+            f"and fact checked answers from the company's reports</span></div>", unsafe_allow_html=True)
 st.caption("Three AI agents read the price history, the latest news and the company's reports. A fact checker tests "
            "every claim against its source, and a fixed rule gives the signal.")
 
 with st.sidebar:
     st.header("Presenter settings")
     offline = st.toggle("Offline mode (stored answers only)", value=llm_guard.OFFLINE,
-                        help="No internet needed. Moments that were run before still work; new ones give HOLD.")
+                        help="No internet needed. Questions asked before still work; new ones can't be answered.")
     llm_guard.OFFLINE = offline
     st.caption(f"Ready in {warm} s. OpenAI spend so far ${llm_guard.total_spend():.2f} of the ${llm_guard.HARD_STOP:.0f} cap.")
 
-with st.form("ask"):
-    left, right = st.columns([1, 3])
-    company = left.selectbox("Company", list(COMPANIES))
-    question = right.text_input("Anything you want to know from its reports? (optional)",
-                                placeholder="What products did they launch this year?")
-    go = st.form_submit_button("Ask NEXIS", type="primary")
+top_left, top_right = st.columns([1, 3])
+company = top_left.selectbox("Company", list(COMPANIES))
+view = top_right.segmented_control("View", ["Buy, sell or hold", "Ask the reports"], default="Buy, sell or hold",
+                                   key="view") or "Buy, sell or hold"   # a control, not tabs, so it survives reruns
+ticker = COMPANIES[company]
 
-slots = {"decision": st.empty(), "checks": st.empty(), "progress": st.empty(), "explanation": st.empty(),
-         "answer": st.empty()}
-question = question.strip()
-
-if go:
-    now = pd.Timestamp.now(tz=ET)
-    as_of = now.strftime("%Y-%m-%d %H:%M")
-    before = llm_guard.total_spend()
-    status = {}
-    slots["decision"].info("Reading prices, news and reports...")
-    slots["progress"].markdown(progress_line(status))
-    outs, text, state = {}, "", None
-    try:
-        for ev in graph.stream_run(as_of, question or None, ticker=COMPANIES[company]):
-            kind = ev[0]
-            if kind == "agent":
-                _, name, out, t = ev
-                outs[name] = out
-                status[name] = "⚠️" if out.error else "🔎 fact checking"
-                slots["progress"].markdown(progress_line(status))
-            elif kind == "checked":
-                _, name, check, t = ev
-                ok = sum(v.supported for v in check.verdicts)
-                status[name] = "✅" if not check.verdicts or ok == len(check.verdicts) else "❌"
-                slots["progress"].markdown(progress_line(status))
-            elif kind == "decision":
-                _, dec, crit, t = ev
-                slots["decision"].markdown(decision_html(dec, outs), unsafe_allow_html=True)
-                slots["checks"].markdown(checks_line(dec))
-                slots["explanation"].markdown("✍️ writing the explanation...")
-                if question:
-                    slots["answer"].markdown(answer_block({"outputs": outs, "critic": crit}, question, company),
-                                             unsafe_allow_html=True)
-            elif kind == "text":
-                text += ev[1]
-                slots["explanation"].markdown(md(text) + " ▌")
-            elif kind == "done":
-                state = ev[1]
-    except Exception as e:
-        slots["decision"].error(f"NEXIS stopped: {type(e).__name__}: {e}")
-    if state is not None:
-        cost = llm_guard.total_spend() - before
-        st.session_state["last"] = (state, cost, question, company, now)
-        slots["explanation"].markdown(md(state["decision"].explanation))
-        slots["answer"].markdown(answer_block(state, question, company), unsafe_allow_html=True)
-        notes(state, now)
-        details(state, cost)
-elif "last" in st.session_state:
-    show_final(*st.session_state["last"][:2], slots, *st.session_state["last"][2:])
+if view == "Ask the reports":
+    with st.form("qa"):
+        q = st.text_input("Your question about the company's annual and quarterly reports",
+                          placeholder="What did they launch this year?")
+        ask = st.form_submit_button("Ask the reports", type="primary")
+    st.caption("Try: " + " · ".join(EXAMPLES))
+    history = st.session_state.setdefault("qa_history", [])   # not "qa": that name belongs to the form
+    if ask and q.strip():
+        with st.spinner("Searching the reports, writing the answer and fact checking it..."):
+            before = llm_guard.total_spend()
+            res = report_agent.answer(q.strip(), as_of=pd.Timestamp.now(tz=ET).tz_localize(None), ticker=ticker)
+            res["cost"] = llm_guard.total_spend() - before
+        history.insert(0, res)
+        del history[5:]                                # keep the last 5 answers on screen
+    for k, res in enumerate(history):
+        with st.container(border=True):
+            st.markdown(qa_block(res), unsafe_allow_html=True)
+            if k == 0:
+                st.caption(f"OpenAI cost of this answer: ${res.get('cost', 0):.4f}")
+    if not history:
+        st.info("Ask anything about the company's 10-K and 10-Q reports. NEXIS answers only from those reports, "
+                "fact checks every sentence, and links to the filing.")
 else:
-    slots["decision"].info("Pick a company and press Ask NEXIS. You get the signal for the next trading day "
-                           "(today, if the market has not closed yet).")
+    go = st.button("Ask NEXIS", type="primary")
+    question = ""                                      # report questions now live in the Ask the reports view
+    slots = {"decision": st.empty(), "checks": st.empty(), "progress": st.empty(), "explanation": st.empty(),
+             "answer": st.empty(), "news": st.empty()}
+    with st.container(border=True):                    # the chart does not wait for the agents
+        price_chart(ticker, company)
+    if go:
+        now = pd.Timestamp.now(tz=ET)
+        as_of = now.strftime("%Y-%m-%d %H:%M")
+        before = llm_guard.total_spend()
+        status = {}
+        slots["decision"].info("Reading prices, news and reports...")
+        slots["progress"].markdown(progress_line(status))
+        outs, text, state = {}, "", None
+        try:
+            for ev in graph.stream_run(as_of, None, ticker=ticker):
+                kind = ev[0]
+                if kind == "agent":
+                    _, name, out, t = ev
+                    outs[name] = out
+                    status[name] = "⚠️" if out.error else "🔎 fact checking"
+                    slots["progress"].markdown(progress_line(status))
+                elif kind == "checked":
+                    _, name, check, t = ev
+                    ok = sum(v.supported for v in check.verdicts)
+                    status[name] = "✅" if not check.verdicts or ok == len(check.verdicts) else "❌"
+                    slots["progress"].markdown(progress_line(status))
+                elif kind == "decision":
+                    _, dec, crit, t = ev
+                    slots["decision"].markdown(decision_html(dec, outs), unsafe_allow_html=True)
+                    slots["checks"].markdown(checks_line(dec))
+                    slots["explanation"].markdown("✍️ writing the explanation...")
+                elif kind == "text":
+                    text += ev[1]
+                    slots["explanation"].markdown(md(text) + " ▌")
+                elif kind == "done":
+                    state = ev[1]
+        except Exception as e:
+            slots["decision"].error(f"NEXIS stopped: {type(e).__name__}: {e}")
+        if state is not None:
+            cost = llm_guard.total_spend() - before
+            st.session_state["last"] = (state, cost, question, company, now)
+            slots["explanation"].markdown(md(state["decision"].explanation))
+            slots["news"].markdown(headlines_block(state), unsafe_allow_html=True)
+            notes(state, now)
+            details(state, cost)
+    elif "last" in st.session_state:
+        show_final(*st.session_state["last"][:2], slots, *st.session_state["last"][2:])
+    else:
+        slots["decision"].info("Press Ask NEXIS for the signal for the next trading day "
+                               "(today, if the market has not closed yet).")
