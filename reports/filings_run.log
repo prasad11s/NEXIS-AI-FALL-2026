@@ -1,0 +1,14 @@
+[19:19:35] no-User-Agent test
+[19:19:35] company_tickers.json
+[19:19:35] AAPL: raw requests
+[19:19:35] AAPL: fundamentals
+[19:19:35] AAPL: edgartools
+[19:19:44] AAPL FY2025: cleaning
+[19:19:45] AAPL FY2024: cleaning
+[19:19:46] AAPL FY2023: cleaning
+[19:19:48] AAPL FY2022: cleaning
+[19:19:50] AAPL FY2021: cleaning
+[19:19:55] chunking + dedupe
+[19:20:03] retrieval
+[19:20:05] done in 30.0s; raw SEC requests 0; http events 0
+[19:20:05] chunks: 511 rows (347 after dedupe); fundamentals: 11 rows

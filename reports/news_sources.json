@@ -1,0 +1,34 @@
+[
+  {
+    "source": "Finnhub /company-news",
+    "worked": true,
+    "rows": 18034,
+    "date_min": "2025-11-02",
+    "date_max": "2026-12-04",
+    "limits_or_errors": "error 2026-04-22..2026-04-22: ConnectionError(ProtocolError('Connection aborted.', ConnectionResetError(10054, 'An existing connection was forcibly cl | probes {'2015-06-01..2015-06-07': 0, '2023-06-01..2023-06-07': 0, '2025-12-01..2025-12-07': 0}; capped single days: none; ~250 items/call cap so pulled in 3-day chunks (split to single days when capped)"
+  },
+  {
+    "source": "Alpha Vantage NEWS_SENTIMENT",
+    "worked": false,
+    "rows": 0,
+    "date_min": null,
+    "date_max": null,
+    "limits_or_errors": "rate_limit latest1000: {\"Information\": \"Thank you for using Alpha Vantage! This is a premium endpoint. You may subscribe to any of the premium; rate_limit probe_2023-06: {\"Information\": \"Thank you for using Alpha Vantage! Please consider spreading out your free API requests more sparingly; rate_limit probe_2019: {\"Information\": \"Thank you for using Alpha Vantage! Please consider spreading out your free API requests more sparingly; rate_limit_or_premium latest_default: {\"Information\": \"Thank you for using Alpha Vantage! This is a premium endpoint. You may subscribe to any of the premium | calls per window {'latest1000': 0, 'latest_default': 0, 'probe_2023-06': 0, 'probe_2019': 0, 'latest1000.error': 'error: {\"Information\": \"Thank you for using Alpha Vantage! This is a premium endpoint. You may su', 'latest_default.error': 'error: {\"Information\": \"Thank you for using Alpha Vantage! This is a premium endpoint. You may su', 'probe_2019.error': 'error: {\"Information\": \"Thank you for using Alpha Vantage! Please consider spreading out your fre', 'probe_2023-06.error': 'error: {\"Information\": \"Thank you for using Alpha Vantage! Please consider spreading out your fre', 'cached_files_before_run': 4}; limit=1000/call, budget 4 calls; timezone assumed US/Eastern (default)"
+  },
+  {
+    "source": "GDELT DOC 2.0 artlist",
+    "worked": true,
+    "rows": 1662,
+    "date_min": "2020-06-01",
+    "date_max": "2026-10-26",
+    "limits_or_errors": "rate_limit_429 20150601_20150607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 20150601_20150607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 manual_test_timespan1d: single call after 60s+ cooldown still returned http 429: Please limit requests to one every 5 seconds; rate_limit_429 20170601_20170607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; error 20170601_20170607: ReadTimeout(ReadTimeoutError(\"HTTPSConnectionPool(host='api.gdeltproject.org', port=443): Read timed out. (read timeout=; rate_limit_429 20170601_20170607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 20200601_20200607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 20200601_20200607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; error 20200601_20200607: ReadTimeout(ReadTimeoutError(\"HTTPSConnectionPool(host='api.gdeltproject.org', port=443): Read timed out. (read timeout=; rate_limit_429 20240601_20240607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 20240601_20240607: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 20261015_20261021: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; rate_limit_429 20261015_20261021: http 429: Please limit requests to one every 5 seconds or contact kalev.leetaru5@gmail.com for larger queries. All high-; error 20261015_20261021: ReadTimeout(ReadTimeoutError(\"HTTPSConnectionPool(host='api.gdeltproject.org', port=443): Read timed out. (read timeout=; error 20261008_20261014: ReadTimeout(ReadTimeoutError(\"HTTPSConnectionPool(host='api.gdeltproject.org', port=443): Read timed out. (read timeout= | maxrecords=250 per call (a sample, not full coverage); per-window counts {'2017-06-01..2017-06-07': 'failed', '2020-06-01..2020-06-07': 250, '2024-06-01..2024-06-07': 250, '2026-11-28..2026-12-04': 'failed', '2026-11-21..2026-11-27': 'failed', '2026-11-14..2026-11-20': 'failed'}"
+  },
+  {
+    "source": "NewsAPI",
+    "worked": false,
+    "rows": 0,
+    "date_min": null,
+    "date_max": null,
+    "limits_or_errors": "not tested, no key in .env"
+  }
+]

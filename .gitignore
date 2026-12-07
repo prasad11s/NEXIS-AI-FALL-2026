@@ -1,0 +1,8 @@
+.env
+data/
+__pycache__/
+.venv/
+
+# Personal working notes for Claude sessions (kept local, not pushed to the team repo)
+HANDOFF.md
+docs/WORKLOG.md

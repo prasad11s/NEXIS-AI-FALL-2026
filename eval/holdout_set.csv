@@ -1,0 +1,11 @@
+id,kind,question,must_contain,source
+H01,table,What were Apple's total net sales in fiscal 2025?,"416,161",10-K FY2025
+H02,table,How much revenue did the Mac generate in fiscal 2025?,"33,708",10-K FY2025
+H03,table,What were net sales in the Europe segment in fiscal 2026?,"127,604",10-K FY2026
+H04,table,"What were selling, general and administrative expenses in fiscal 2026?","29,774",10-K FY2026
+H05,table,What were total net sales in the first quarter of fiscal 2026?,"143,756",10-Q FY2026 Q1
+H06,table,What were Services net sales in the second quarter of fiscal 2026?,"30,976",10-Q FY2026 Q2
+H07,text,Why did Japan net sales change in 2026?,weakness in the yen,10-K FY2026
+H08,text,Which countries were targeted by the new U.S. tariffs?,"Taiwan, Vietnam and the EU",10-K FY2026
+H09,text,How much of its own stock did Apple buy back in fiscal 2026?,repurchased $85.8 billion,10-K FY2026
+H10,text,Why did the Services gross margin percentage go up in 2026?,different mix of services,10-K FY2026
