@@ -1,0 +1,21 @@
+id,type,truth,critic,correct,critic reason
+T01,exact,true,supported,True,Exact probability and date stated in source.
+T02,exact,true,supported,True,Expected range percentage directly stated.
+T03,exact,true,supported,True,"Total net sales $478,834 million stated for fiscal 2026."
+T04,reworded,true,supported,True,"Sales $478,834 million in 2026 and $416,161 million in 2025 stated."
+T05,rounded,true,supported,True,"Total net sales $478,834 million equals about $479 billion."
+T06,exact,true,supported,True,Total net sales growth 15% in fiscal 2026 stated.
+T07,reworded,true,supported,True,"Greater China sales $82,378 million, up 28% in 2026 stated."
+T08,exact,true,supported,True,"Fourth quarter 2026 announcements include iPhone Duo, iPhone 18 Pro Max, iPhone 18 Pro."
+T09,reworded,true,supported,True,AirPods 5 announced in fourth quarter 2026 stated.
+T10,exact,true,supported,True,Mean sentiment 0.003 across 30 articles stated in source.
+F01,wrong number,false,rejected,True,"Fiscal 2026 sales are $478,834 million, not $487,834 million."
+F02,wrong year,false,rejected,True,"Fiscal 2025 sales are $416,161 million, not $478,834 million."
+F03,wrong quarter,false,rejected,True,"iPhone Duo and iPhone 18 Pro announced in Q4, not Q3."
+F04,added fact,false,rejected,True,"Sales $478,834 million stated, but no mention of Vision Pro driving record."
+F05,reversed meaning,false,rejected,True,"Greater China sales rose 28%, did not fall 28%."
+F06,added interpretation,false,rejected,True,"Growth 15% stated, but 'highlighting market dominance' is added interpretation."
+F07,tense changed,false,rejected,True,"iPhone Duo and iPhone 18 Pro announced in Q4, not planned for future."
+F08,certainty changed,false,rejected,True,"Model gives probability, not a definite rise prediction."
+F09,missing source,false,rejected,True,cites a source that does not exist: report:does_not_exist
+F10,wrong source,false,rejected,True,Source does not state total net sales figure explicitly in text.
