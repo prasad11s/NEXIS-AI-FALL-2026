@@ -1,0 +1,5 @@
+time,how,as_of,question,market,market_check,news,news_check,report,report_check,decision_at,explanation,total,action,cost_usd
+2026-12-06T20:59:40,app,2026-12-06 18:30,,0.447,0.029,0.266,2.468,0.493,2.631,3.178,2.428,5.61,HOLD,0.001263
+2026-12-06T22:29:16,app,2026-12-04 18:30,what are they planning to launch this year?,0.696,0.028,0.247,2.026,4.226,1.71,5.963,2.244,8.217,HOLD,0.002393
+2026-12-06T22:29:20,app,2026-12-04 18:30,what are they planning to launch this year?,0.478,0.058,0.069,0.442,0.591,0.063,0.677,0.069,0.75,HOLD,0.000000
+2026-12-06T23:34:09,app,2026-12-06 23:34,,0.264,0.061,0.209,2.186,0.265,0.021,2.484,0.023,2.509,HOLD,0.000168

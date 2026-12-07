@@ -66,17 +66,17 @@ def rule(market: AgentOutput, news: AgentOutput, critic: CriticOutput):
     return action, reasons, checks
 
 
-def explain(action, reasons, outputs: list[AgentOutput], critic: CriticOutput):
-    """Short explanation citing supported claims only. Returns (text, cited_ids)."""
+def _explain_messages(action, reasons, outputs: list[AgentOutput], critic: CriticOutput):
+    """The prompt for the explanation, plus the ids of claims the critic supported."""
     ok = {v.claim_id for v in critic.verdicts if v.supported}
     claims = [c for o in outputs for c in o.claims if c.claim_id in ok]
     lines = "\n".join(f"[{c.claim_id}] {c.text}" for c in claims) or "(no supported claims)"
     user = f"Decision: {action}\nReasons:\n- " + "\n- ".join(reasons) + f"\n\nSupported claims:\n{lines}"
-    try:
-        text = llm_guard.chat(MODEL, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
-                              max_tokens=220, temperature=0)
-    except Exception as e:
-        text = f"{action}: " + "; ".join(reasons) + f" (explanation unavailable: {type(e).__name__})"
+    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], ok
+
+
+def finish_explanation(text, ok):
+    """Removes any citation the critic did not support and tidies spaces. Returns (text, cited_ids)."""
     cited = [i for i in dict.fromkeys(re.findall(r"\[([A-Z]\d+)\]", text))]
     for bad in [i for i in cited if i not in ok]:   # never show a citation the critic did not support
         text = text.replace(f"[{bad}]", "")
@@ -84,8 +84,34 @@ def explain(action, reasons, outputs: list[AgentOutput], critic: CriticOutput):
     return text, [i for i in cited if i in ok]
 
 
-def decide(ticker, as_of, outputs: dict, critic: CriticOutput, timings=None) -> Decision:
+def fallback_text(action, reasons, error):
+    return f"{action}: " + "; ".join(reasons) + f" (explanation unavailable: {type(error).__name__})"
+
+
+def explain(action, reasons, outputs: list[AgentOutput], critic: CriticOutput):
+    """Short explanation citing supported claims only. Returns (text, cited_ids)."""
+    messages, ok = _explain_messages(action, reasons, outputs, critic)
+    try:
+        text = llm_guard.chat(MODEL, messages, max_tokens=220, temperature=0)
+    except Exception as e:
+        text = fallback_text(action, reasons, e)
+    return finish_explanation(text, ok)
+
+
+def explain_stream(action, reasons, outputs: list[AgentOutput], critic: CriticOutput):
+    """Same prompt and cache as explain(), but yields the text in pieces (the app shows it as it is written).
+    Returns nothing; the caller joins the pieces and calls finish_explanation with explain_ok()."""
+    messages, _ = _explain_messages(action, reasons, outputs, critic)
+    yield from llm_guard.chat_stream(MODEL, messages, max_tokens=220, temperature=0)
+
+
+def explain_ok(critic: CriticOutput):
+    return {v.claim_id for v in critic.verdicts if v.supported}
+
+
+def decide(ticker, as_of, outputs: dict, critic: CriticOutput, timings=None, with_explanation=True) -> Decision:
+    """The rule decides (instant). with_explanation=False skips the LLM text (replays, and the app streams it)."""
     action, reasons, checks = rule(outputs["market"], outputs["news"], critic)
-    text, cited = explain(action, reasons, list(outputs.values()), critic)
+    text, cited = explain(action, reasons, list(outputs.values()), critic) if with_explanation else ("", [])
     return Decision(ticker=ticker, as_of=as_of, action=action, reasons=reasons, checks=checks,
                     explanation=text, cited_claims=cited, timings=timings or {})
