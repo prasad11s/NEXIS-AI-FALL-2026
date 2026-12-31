@@ -249,10 +249,10 @@ def clean_new(raw, stored, now, log):
     df = df[df["trading_date"].notna()]
     text = df["headline"].fillna("") + " " + df["summary"].fillna("")
     pats = [re.compile(p) for p in ALIASES]
-    df = df[text.map(lambda t: any(p.search(t) for p in pats))]
+    df = df[text.map(lambda t: any(p.search(t) for p in pats)).astype(bool)]
     steps.append(("about Apple by name (relevance)", len(df)))
     text = df["headline"].fillna("") + " " + df["summary"].fillna("")
-    df = df[text.map(looks_english)]
+    df = df[text.map(looks_english).astype(bool)]
     steps.append(("English", len(df)))
     text = df["headline"].fillna("") + " " + df["summary"].fillna("")
     df = df[(df["headline"].str.split().str.len() >= MIN_WORDS_HEADLINE) & (text.str.strip().str.len() >= MIN_CHARS_TEXT)]
