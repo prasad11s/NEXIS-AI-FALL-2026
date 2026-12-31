@@ -1,0 +1,10 @@
+# Never copied into the image (keys, local tools, files the app does not use)
+.env
+.env.*
+.venv
+.git
+.github
+**/__pycache__
+**/*.pyc
+Poster
+notebooks

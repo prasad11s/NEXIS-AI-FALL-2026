@@ -1,0 +1,7 @@
+model,mae,rmse
+LSTM,0.638,1.081
+linear reg,0.653,1.012
+20 day avg,0.713,1.167
+5 day avg,0.718,1.123
+constant,0.719,1.199
+naive (today's range),0.792,1.144

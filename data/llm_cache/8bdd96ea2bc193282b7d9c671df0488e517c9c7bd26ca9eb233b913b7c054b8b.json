@@ -1,0 +1,1 @@
+{"text": "{\"verdicts\": [{\"claim_id\": \"T01\", \"supported\": true, \"reason\": \"Exact probability and date stated in source.\"}, {\"claim_id\": \"T02\", \"supported\": true, \"reason\": \"Expected range percentage directly stated.\"}, {\"claim_id\": \"F08\", \"supported\": false, \"reason\": \"Model gives probability, not a definite rise prediction.\"}]}"}

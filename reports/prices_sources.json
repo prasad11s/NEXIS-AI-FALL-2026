@@ -1,0 +1,56 @@
+[
+  {
+    "ticker": "AAPL",
+    "source": "yfinance (auto_adjust=True)",
+    "worked": true,
+    "rows": 2999,
+    "date_min": "2015-01-02",
+    "date_max": "2026-12-04",
+    "limits_or_errors": "none; also pulled auto_adjust=False for cross-checks"
+  },
+  {
+    "ticker": "AAPL",
+    "source": "Alpha Vantage TIME_SERIES_DAILY (compact)",
+    "worked": true,
+    "rows": 100,
+    "date_min": "2026-07-16",
+    "date_max": "2026-12-04",
+    "limits_or_errors": "reused saved raw response (no new request); TIME_SERIES_DAILY compact (latest ~100 bars, unadjusted). DAILY_ADJUSTED and outputsize=full are premium on free tier; not requested."
+  },
+  {
+    "ticker": "AAPL",
+    "source": "Finnhub /calendar/earnings",
+    "worked": true,
+    "rows": 4,
+    "date_min": "2027-01-27",
+    "date_max": "2027-11-01",
+    "limits_or_errors": "HTTP 200; reused saved raw response"
+  },
+  {
+    "ticker": "AAPL",
+    "source": "Finnhub /stock/earnings",
+    "worked": true,
+    "rows": 4,
+    "date_min": "2025-12-31",
+    "date_max": "2026-09-30",
+    "limits_or_errors": "HTTP 200; reused saved raw response"
+  },
+  {
+    "ticker": "AAPL",
+    "source": "Finnhub /stock/candle",
+    "worked": false,
+    "rows": 0,
+    "date_min": null,
+    "date_max": null,
+    "limits_or_errors": "HTTP 403; API error: You don't have access to this resource.; candle status=None; reused saved raw response"
+  },
+  {
+    "ticker": "AAPL",
+    "source": "Stooq",
+    "worked": false,
+    "rows": 0,
+    "date_min": null,
+    "date_max": null,
+    "limits_or_errors": "pandas-datareader: skipped (REFETCH=False, reused saved direct response); direct CSV: failed: HTTP 200, body starts '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex,nofollow\"></head><body><noscript>T'"
+  }
+]

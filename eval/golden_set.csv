@@ -1,0 +1,21 @@
+id,kind,question,must_contain,source
+T01,table,What were Apple's total net sales in fiscal 2026?,"478,834",10-K FY2026
+T02,table,What were net sales in the Greater China segment in fiscal 2026?,"82,378",10-K FY2026
+T03,table,How much did Apple spend on research and development in fiscal 2026?,"45,765",10-K FY2026
+T04,table,What was Apple's net income in fiscal 2026?,"132,175",10-K FY2026
+T05,table,What was Apple's total gross margin in dollars in fiscal 2026?,"233,602",10-K FY2026
+T06,table,What was the total term debt principal at the end of fiscal 2026?,"78,678",10-K FY2026
+T07,table,What were total net sales in the third quarter of fiscal 2026?,"109,417",10-Q FY2026 Q3
+T08,table,What were Greater China net sales in the third quarter of fiscal 2026?,"18,816",10-Q FY2026 Q3
+T09,table,What were iPhone net sales in fiscal 2026?,"254,098",10-K FY2026
+X01,text,How many full-time equivalent employees did Apple have at the end of fiscal 2026?,"approximately 167,000 full-time equivalent employees",10-K FY2026
+X02,text,Where is Apple's manufacturing concentrated?,"outsourcing partners located primarily in China mainland, India, Japan, South Korea, Taiwan and Vietnam",10-K FY2026
+X03,text,How does Apple describe competition in its markets?,aggressive price competition,10-K FY2026
+X04,text,What does Apple say about components that come from single or limited sources?,single or limited sources,10-K FY2026
+X05,text,"What tariffs did Apple describe, and when did they begin?",new tariffs were announced,10-K FY2026
+X06,text,Why did research and development expense increase in 2026?,investments in artificial intelligence,10-K FY2026
+X07,text,Why did Products gross margin increase in 2026?,tariff refunds,10-K FY2026
+X08,text,How did Apple change its quarterly dividend in 2026?,from $0.26 to $0.27,10-K FY2026
+X10,text,How does Apple distribute its products and services?,third-party cellular network carriers,10-K FY2026
+X11,text,Why did Services net sales increase in 2026?,advertising and cloud services,10-K FY2026
+X12,text,How much cash and marketable securities did Apple have at the end of fiscal 2026?,$136.9 billion,10-K FY2026

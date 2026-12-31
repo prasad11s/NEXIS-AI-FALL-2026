@@ -1,0 +1,7 @@
+persona,horizon,gain %,lean,expected,got,match,all ids,long view extra s,cost,NEXIS says
+"P1 first timer, start investing",short,,mixed,B-Start investing-mixed,B-Start investing-mixed,True,B-Start investing-mixed F,,0.0,Starting small and spreading your buys over time fits your goal.
+"P2 bought at 250, sell everything",long,38.3,positive,A2,A2,True,A2,0.25,0.0,"Your own profit target is reached (up 38.3%, target 20%): taking some profit fits your rule."
+"P3 bought at 400, cut my loss",short,-13.5,mixed,A1,A1,True,A1,,0.0,"Your own loss rule is reached (down 13.5%, limit 10%): selling fits your rule."
+"P4 bought at 330, add more",long,4.8,positive,B-Add more-positive,B-Add more-positive,True,B-Add more-positive,0.15,0.0,Adding fits your goal.
+"P5 bought at 360, book profit",short,-3.9,mixed,B-edge,B-edge,True,B-edge,,0.0,"You are at a loss, so there is no profit to book."
+"P6 experienced, just looking",long,,positive,B-Just looking-positive,B-Just looking-positive,True,B-Just looking-positive,0.17,0.0,Nothing to do: here is the evidence.

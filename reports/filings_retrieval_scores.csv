@@ -1,0 +1,41 @@
+chunk_size,deduped,q,hit@1,hit@3,hit@5,hit@10,prec@3
+500,False,What were total net sales in fiscal 2025?,False,True,True,True,0.333
+500,False,What are the main supply chain risks?,True,True,True,True,1.0
+500,False,How does Apple describe competition?,False,False,False,False,0.0
+500,False,Where is manufacturing concentrated?,False,False,False,True,0.0
+500,False,What does Apple say about China/Greater China?,True,True,True,True,1.0
+500,False,How much did Apple spend on research and development?,False,False,False,True,0.0
+500,False,What are the risks from tariffs and trade restrictions?,True,True,True,True,1.0
+500,False,How many full-time employees does Apple have?,True,True,True,True,0.667
+500,False,What was the gross margin percentage?,True,True,True,True,1.0
+500,False,How do foreign currency exchange rates affect results?,True,True,True,True,1.0
+500,True,What were total net sales in fiscal 2025?,False,True,True,True,0.333
+500,True,What are the main supply chain risks?,True,True,True,True,1.0
+500,True,How does Apple describe competition?,False,False,False,False,0.0
+500,True,Where is manufacturing concentrated?,False,False,True,True,0.0
+500,True,What does Apple say about China/Greater China?,True,True,True,True,1.0
+500,True,How much did Apple spend on research and development?,False,False,True,True,0.0
+500,True,What are the risks from tariffs and trade restrictions?,True,True,True,True,1.0
+500,True,How many full-time employees does Apple have?,True,True,True,True,0.667
+500,True,What was the gross margin percentage?,True,True,True,True,1.0
+500,True,How do foreign currency exchange rates affect results?,True,True,True,True,1.0
+1000,False,What were total net sales in fiscal 2025?,True,True,True,True,0.333
+1000,False,What are the main supply chain risks?,True,True,True,True,1.0
+1000,False,How does Apple describe competition?,True,True,True,True,0.333
+1000,False,Where is manufacturing concentrated?,False,False,False,True,0.0
+1000,False,What does Apple say about China/Greater China?,True,True,True,True,1.0
+1000,False,How much did Apple spend on research and development?,False,False,False,True,0.0
+1000,False,What are the risks from tariffs and trade restrictions?,True,True,True,True,1.0
+1000,False,How many full-time employees does Apple have?,True,True,True,True,0.333
+1000,False,What was the gross margin percentage?,True,True,True,True,1.0
+1000,False,How do foreign currency exchange rates affect results?,True,True,True,True,1.0
+1000,True,What were total net sales in fiscal 2025?,True,True,True,True,0.333
+1000,True,What are the main supply chain risks?,True,True,True,True,1.0
+1000,True,How does Apple describe competition?,True,True,True,True,0.333
+1000,True,Where is manufacturing concentrated?,False,False,True,True,0.0
+1000,True,What does Apple say about China/Greater China?,True,True,True,True,1.0
+1000,True,How much did Apple spend on research and development?,False,False,True,True,0.0
+1000,True,What are the risks from tariffs and trade restrictions?,True,True,True,True,1.0
+1000,True,How many full-time employees does Apple have?,True,True,True,True,1.0
+1000,True,What was the gross margin percentage?,True,True,True,True,1.0
+1000,True,How do foreign currency exchange rates affect results?,True,True,True,True,1.0

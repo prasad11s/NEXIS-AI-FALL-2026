@@ -1,0 +1,1 @@
+{"text": "{\"results\": [\n  {\"id\": 1, \"about_apple\": true, \"sentiment\": 0.2, \"label\": \"positive\"},\n  {\"id\": 2, \"about_apple\": true, \"sentiment\": 0.3, \"label\": \"positive\"}\n]}"}

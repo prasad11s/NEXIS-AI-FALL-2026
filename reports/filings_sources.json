@@ -1,0 +1,50 @@
+[
+  {
+    "source": "sec_no_user_agent_test",
+    "worked": true,
+    "rows": 1,
+    "date_min": "2026-10-28",
+    "date_max": "2026-10-28",
+    "limits_or_errors": "HTTP 403 without User-Agent (expected 403)"
+  },
+  {
+    "source": "sec_company_tickers_json (raw requests)",
+    "worked": true,
+    "rows": 10430,
+    "date_min": null,
+    "date_max": null,
+    "limits_or_errors": "none; snapshot only (current tickers, no history)"
+  },
+  {
+    "source": "sec_submissions_json AAPL (raw requests)",
+    "worked": true,
+    "rows": 12,
+    "date_min": "2015-10-28",
+    "date_max": "2026-11-03",
+    "limits_or_errors": "rows = 10-K filings in `recent` block (10-K/A: 0); recent block starts 2015-10-19, older history in paged files"
+  },
+  {
+    "source": "sec_archives_10k_html AAPL (raw requests)",
+    "worked": true,
+    "rows": 5,
+    "date_min": "2022-10-28",
+    "date_max": "2026-11-03",
+    "limits_or_errors": "none; inline-XBRL HTML 1.5-2.1 MB each"
+  },
+  {
+    "source": "sec_companyfacts_json AAPL (raw requests)",
+    "worked": true,
+    "rows": 12,
+    "date_min": "2015-10-28",
+    "date_max": "2026-11-03",
+    "limits_or_errors": "rows = fiscal years (10-K, fp=FY) filed since 2015-01-01; 698 10-K/FY fact rows across 9 fields before dedupe; 3.8 MB JSON"
+  },
+  {
+    "source": "edgartools 5.62.1 AAPL",
+    "worked": true,
+    "rows": 5,
+    "date_min": "2022-10-28",
+    "date_max": "2026-11-03",
+    "limits_or_errors": "none; own rate limiter; listing 0.64s, total 4.81s"
+  }
+]

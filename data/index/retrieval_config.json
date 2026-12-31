@@ -1,0 +1,19 @@
+{
+  "variant": "D",
+  "routes": {
+    "number": "faiss_ids",
+    "text": "hybrid_ids"
+  },
+  "filters": [
+    "fiscal_year",
+    "form",
+    "quarter"
+  ],
+  "top_k": 5,
+  "holdout_scores": {
+    "hit@1": 0.7,
+    "hit@3": 0.9,
+    "hit@5": 0.9,
+    "avg": 0.8
+  }
+}
