@@ -33,6 +33,8 @@ OUTLIER_SD = 5.0
 LEVEL_TOL = 1e-4        # 0.01 percent: overlap check on close, high, low
 RET_TOL = 1e-5          # daily log return tolerance; measured float32 noise is 1.3e-6, a dividend shifts levels by about 7e-4
 SETTLE_DAYS = 5         # newest trading days: volume and open are skipped in the guard
+VOL_TOL = 0.10          # volume: first estimate after the close is revised by a few percent; a split changes it 25%+
+OHL_TOL = 1e-3          # open, high, low daily returns: small revisions after the first look are allowed
 CLOSE_BUFFER = pd.Timedelta(minutes=15)
 OHLC = ["open", "high", "low", "close"]
 RAW_COLS = ["close", "high", "low", "open", "volume"]
@@ -148,12 +150,13 @@ def guard_full_history(fresh, stored):
         if c != "close":
             diff = diff.loc[diff.index.intersection(settled)]
         rep["max_ret_diff"][c] = float(diff.max())
-        if diff.max() > RET_TOL:
+        tol = RET_TOL if c == "close" else OHL_TOL
+        if diff.max() > tol:
             rep["ok"] = False
-            rep["reasons"].append(f"{c} daily returns changed (max {diff.max():.2e} > {RET_TOL:.0e})")
+            rep["reasons"].append(f"{c} daily returns changed (max {diff.max():.2e} > {tol:.0e})")
     vol = (f["volume"].astype(float) / s["volume"].astype(float) - 1).abs().loc[settled]
     rep["max_volume_diff"] = float(vol.max())
-    if vol.max() > 1e-6:
+    if vol.max() > VOL_TOL:
         rep["ok"] = False
         rep["reasons"].append(f"volume changed (max {vol.max():.2e}): looks like a split")
     return rep
