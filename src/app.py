@@ -14,6 +14,7 @@ RAG pipeline (report_agent.answer): direct answer, every sentence fact checked, 
 Decisions 41 and 42 (Dec 7): a third view, "For you" (the advisor): the visitor's position, the evidence read for
 their horizon, and what fits their goal by a fixed rule table (src/advisor.py).
 """
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -31,6 +32,7 @@ import streamlit as st
 
 from src import advisor, graph, llm_guard
 from src.agents import market_agent, report_agent
+from src.questions import BIG_QUESTIONS, EXAMPLES
 
 st.set_page_config(page_title="NEXIS", layout="wide", initial_sidebar_state="collapsed")
 # Syracuse colors on the main button even if the browser kept an old theme choice
@@ -47,9 +49,41 @@ TITLES = {"market": "Market agent", "news": "News agent", "report": "Report agen
 SHORT = {"market": "Prices", "news": "News", "report": "Reports"}
 COMPANIES = {"Apple (AAPL)": "AAPL"}                      # grows when the 10 companies are added
 ET = "US/Eastern"
+CLOUD = os.getenv("NEXIS_CLOUD", "0") == "1"   # public deploy: stored answers only, no presenter settings, no spend lines
+if CLOUD:
+    llm_guard.OFFLINE = True
 PERIODS = {"1M": 1, "2M": 2, "3M": 3, "6M": 6, "1Y": 12}  # chart buttons, in calendar months
 HONEST = ("Not financial advice. In our tests the price model was right about as often as a coin flip, "
           "so NEXIS says HOLD unless every piece of evidence agrees.")
+
+
+def current_moment():
+    """The moment the answers are for. Locally it is the clock. In the cloud it is the moment the daily job
+    prepared (data/latest_moment.json), because only that moment has stored answers."""
+    if CLOUD:
+        return pd.Timestamp(graph.latest_moment()).tz_localize(ET)
+    return pd.Timestamp.now(tz=ET)
+
+
+@st.cache_data(ttl=120, show_spinner=False)
+def live_price(ticker):
+    """Latest trade price from Yahoo, for context only (never used in the signal). None if Yahoo does not answer."""
+    try:
+        import yfinance as yf
+        p = float(yf.Ticker(ticker).fast_info["last_price"])
+        return round(p, 2) if p == p and p > 0 else None
+    except Exception:
+        return None
+
+
+def signal_line(state):
+    """'Signal for Monday, Dec 7, made with the Dec 4 close and news up to 2026-12-04 15:30 ET.'"""
+    m, n = state["outputs"]["market"], state["outputs"]["news"]
+    if m.error:
+        return ""
+    news = "" if n.error or not n.data.get("latest_article") else f" and news up to {n.data['latest_article']} ET"
+    return (f"Signal for {nice_day(m.data['predicts_for'])}, made with the {nice_day(m.data['close_date'])} close"
+            f"{news}.")
 
 
 def md(text):
@@ -92,6 +126,10 @@ def price_chart(ticker, company):
     last = win.iloc[-1]
     st.markdown(f"**{company.split(' (')[0]} share price** · {change_text(win, pick)} · "
                 f"last close \\${last['close']:.2f} on {nice_day(last['date'])}")
+    live = live_price(ticker)
+    if live is not None:
+        st.caption(f"Live price \\${live:.2f} from Yahoo (a few minutes delayed). Shown for context only, "
+                   "not used in the signal.")
     chart = (alt.Chart(win).mark_line(color=ORANGE, strokeWidth=2.5)
              .encode(x=alt.X("date:T", title=None, axis=alt.Axis(format="%b %d")),
                      y=alt.Y("close:Q", title="Price (USD)", scale=alt.Scale(zero=False)),
@@ -129,8 +167,6 @@ def latest_finished_session(now):
 
 # ---------- the Ask the reports view ----------
 SMALL = "<span style='font-size:0.8rem;opacity:0.7'>"
-EXAMPLES = ["What were total net sales in 2026?", "What are the main risks to the business?",
-            "What did they launch this year?"]
 
 
 def qa_block(res):
@@ -163,8 +199,6 @@ def qa_block(res):
 
 
 # ---------- the For you view (advisor) ----------
-BIG_QUESTIONS = ["How did total net sales and net income change in the latest fiscal year?",
-                 "What are the main risks to the business this year?"]
 ARROW = {"up": "⬆️", "down": "⬇️", "flat": "➖", None: "❔"}
 LEAN_WORDS = {"positive": "mostly positive", "mixed": "mixed", "negative": "mostly negative"}
 
@@ -183,7 +217,7 @@ def advisor_name(ticker):
 
 def run_advisor(ticker, horizon, owns, paid, since, goal, target, limit, first):
     """Signal, position and (long horizon) the bigger picture, run at the same time. Returns one dict."""
-    now = pd.Timestamp.now(tz=ET)
+    now = current_moment()
     as_of = now.strftime("%Y-%m-%d %H:%M")
     long_view = horizon == "Months or years"
     before, t0 = llm_guard.total_spend(), time.perf_counter()
@@ -313,6 +347,8 @@ def show_advisor(res, ticker):
     if res["error"]:
         st.warning("The next day signal could not be computed, so it counts as HOLD.")
     st.markdown(fits_html(res), unsafe_allow_html=True)
+    if res.get("state") is not None:
+        st.caption(signal_line(res["state"]))
     if res["position"]:
         with st.container(border=True):
             st.markdown(position_md(res["position"]))
@@ -335,8 +371,9 @@ def show_advisor(res, ticker):
                                        f"{h['label']}</span>" + (f" [read]({h['url']})" if h.get("url") else "")
                                        for h in heads), unsafe_allow_html=True)
     extra = f"; the bigger picture added {max(res['total_s'] - res['signal_s'], 0):.1f} s" if res["long"] else ""
+    cost_txt = "" if CLOUD else f"OpenAI cost \\${res['cost']:.4f}. "
     st.caption(f"Signal ready in {res['signal_s']} s, everything in {res['total_s']} s{extra}. "
-               f"OpenAI cost \\${res['cost']:.4f}. Nothing you enter is saved.")
+               f"{cost_txt}Nothing you enter is saved.")
 
 
 # ---------- the answer card ----------
@@ -471,7 +508,8 @@ def details(state, cost):
         a, b, c = st.columns(3)
         a.metric("Signal on screen", f"{t.get('decision_at', 0):.1f} s")
         b.metric("Full answer", f"{t.get('total', 0):.1f} s")
-        c.metric("OpenAI cost", f"${cost:.4f}")
+        if not CLOUD:
+            c.metric("OpenAI cost", f"${cost:.4f}")
         steps = pd.DataFrame([{"branch": TITLES[n], "agent (s)": t.get(n), "critic check (s)": t.get(f"{n}_check")}
                               for n in graph.AGENTS])
         st.dataframe(steps, hide_index=True)
@@ -484,16 +522,18 @@ def notes(state, now):
     if out["report"].error:
         st.info("The company reports were unavailable, so this signal uses prices and news only.")
     m = out["market"]
-    if now is not None and not m.error:
+    now = pd.Timestamp.now(tz=ET)      # the real clock, also in the cloud: a stale refresh must stay visible
+    if not m.error:
         fin = latest_finished_session(now)
         if fin is not None and fin > pd.Timestamp(m.data["close_date"]):
             st.warning(f"Our prices end on {nice_day(m.data['close_date'])}, but {nice_day(fin)} has closed since. "
-                       "Update the data for a current signal.")
+                       "The daily update has not caught up yet." if CLOUD else "Update the data for a current signal.")
 
 
 def show_final(state, cost, slots, question, company, now):
     dec, out = state["decision"], state["outputs"]
     slots["decision"].markdown(decision_html(dec, out), unsafe_allow_html=True)
+    slots["asof"].caption(signal_line(state))
     slots["checks"].markdown(checks_line(dec))
     slots["progress"].markdown(progress_line({n: "✅" for n in graph.AGENTS}))
     slots["explanation"].markdown(md(dec.explanation))
@@ -512,12 +552,16 @@ st.markdown(f"<div style='background:{NAVY};padding:14px 22px;border-radius:8px;
 st.caption("Three AI agents read the price history, the latest news and the company's reports. A fact checker tests "
            "every claim against its source, and a fixed rule gives the signal.")
 
-with st.sidebar:
-    st.header("Presenter settings")
-    offline = st.toggle("Offline mode (stored answers only)", value=llm_guard.OFFLINE,
-                        help="No internet needed. Questions asked before still work; new ones can't be answered.")
-    llm_guard.OFFLINE = offline
-    st.caption(f"Ready in {warm} s. OpenAI spend so far ${llm_guard.total_spend():.2f} of the ${llm_guard.HARD_STOP:.0f} cap.")
+if not CLOUD:
+    with st.sidebar:
+        st.header("Presenter settings")
+        offline = st.toggle("Offline mode (stored answers only)", value=llm_guard.OFFLINE,
+                            help="No internet needed. Questions asked before still work; new ones can't be answered.")
+        llm_guard.OFFLINE = offline
+        st.caption(f"Ready in {warm} s. OpenAI spend so far ${llm_guard.total_spend():.2f} of the ${llm_guard.HARD_STOP:.0f} cap.")
+else:
+    st.markdown("<style>[data-testid='stSidebar'], [data-testid='stSidebarCollapsedControl'] {display:none}</style>",
+                unsafe_allow_html=True)
 
 top_left, top_right = st.columns([1, 3])
 company = top_left.selectbox("Company", list(COMPANIES))
@@ -576,14 +620,14 @@ elif view == "Ask the reports":
     if ask and q.strip():
         with st.spinner("Searching the reports, writing the answer and fact checking it..."):
             before = llm_guard.total_spend()
-            res = report_agent.answer(q.strip(), as_of=pd.Timestamp.now(tz=ET).tz_localize(None), ticker=ticker)
+            res = report_agent.answer(q.strip(), as_of=current_moment().tz_localize(None), ticker=ticker)
             res["cost"] = llm_guard.total_spend() - before
         history.insert(0, res)
         del history[5:]                                # keep the last 5 answers on screen
     for k, res in enumerate(history):
         with st.container(border=True):
             st.markdown(qa_block(res), unsafe_allow_html=True)
-            if k == 0:
+            if k == 0 and not CLOUD:
                 st.caption(f"OpenAI cost of this answer: ${res.get('cost', 0):.4f}")
     if not history:
         st.info("Ask anything about the company's 10-K and 10-Q reports. NEXIS answers only from those reports, "
@@ -591,12 +635,12 @@ elif view == "Ask the reports":
 else:
     go = st.button("Ask NEXIS", type="primary")
     question = ""                                      # report questions now live in the Ask the reports view
-    slots = {"decision": st.empty(), "checks": st.empty(), "progress": st.empty(), "explanation": st.empty(),
+    slots = {"decision": st.empty(), "asof": st.empty(), "checks": st.empty(), "progress": st.empty(), "explanation": st.empty(),
              "answer": st.empty(), "news": st.empty()}
     with st.container(border=True):                    # the chart does not wait for the agents
         price_chart(ticker, company)
     if go:
-        now = pd.Timestamp.now(tz=ET)
+        now = current_moment()
         as_of = now.strftime("%Y-%m-%d %H:%M")
         before = llm_guard.total_spend()
         status = {}
@@ -619,6 +663,8 @@ else:
                 elif kind == "decision":
                     _, dec, crit, t = ev
                     slots["decision"].markdown(decision_html(dec, outs), unsafe_allow_html=True)
+                    if len(outs) == len(graph.AGENTS):
+                        slots["asof"].caption(signal_line({"outputs": outs}))
                     slots["checks"].markdown(checks_line(dec))
                     slots["explanation"].markdown("✍️ writing the explanation...")
                 elif kind == "text":

@@ -1,6 +1,9 @@
 # NEXIS project rules
 .env
+# Data never goes on main. It lives on the "deploy" branch only (built by scripts/build_deploy.sh, one commit each run).
 data/
+eval/openrouter_cost_log.csv
+Poster/
 __pycache__/
 .venv/
 

@@ -41,8 +41,30 @@ MODEL = "gpt-4.1-mini"
 SOURCE_CHARS = critic.SOURCE_CHARS
 ET = "US/Eastern"
 AGENTS = ("market", "news", "report")
-LATEST = "2026-12-04 18:30"   # the latest stored moment: after the Dec 4 close (the app default)
-DEMO_TIMES = [LATEST, "2026-12-04 09:00", "2026-12-03 18:30", "2026-12-02 18:30"]
+MOMENT_FILE = ROOT / "data" / "latest_moment.json"   # written by notebook 09 part 3 after each successful refresh
+
+
+def latest_moment():
+    """The latest stored moment as text 'YYYY-MM-DD HH:MM' (Eastern). Read from data/latest_moment.json, which the
+    daily job writes. Without that file (a fresh clone, old data) it is 18:30 on the last stored close day,
+    read from the prices file."""
+    if MOMENT_FILE.exists():
+        return json.loads(MOMENT_FILE.read_text())["as_of"]
+    last = pd.read_parquet(ROOT / "data" / "processed" / "prices_clean.parquet", columns=["date"])["date"].max()
+    return f"{last:%Y-%m-%d} 18:30"
+
+
+def demo_times(latest=None):
+    """The latest moment, the morning of that day, and the evenings of the two sessions before it."""
+    latest = latest or latest_moment()
+    day = pd.Timestamp(latest[:10])
+    prices = pd.read_parquet(ROOT / "data" / "processed" / "prices_clean.parquet", columns=["date"])["date"]
+    before = prices[prices < day].sort_values().tail(2)
+    return [latest, f"{day:%Y-%m-%d} 09:00"] + [f"{d:%Y-%m-%d} 18:30" for d in before[::-1]]
+
+
+LATEST = latest_moment()      # read when this file is imported; restart the app or kernel after a data refresh
+DEMO_TIMES = demo_times(LATEST)
 DEFAULT_REPORT_QUESTIONS = ["What were total net sales?",
                             "What are the main risks to the business?"]
 WRITER = """You turn source material into short factual claims for an Apple stock research dashboard.
